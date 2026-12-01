@@ -1,8 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import './App.css'
+import "./App.css";
 import { useState } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 async function fetchStudent() {
   const res = await fetch(`${API_URL}/students`);
@@ -13,11 +13,26 @@ async function createStudent(student) {
   const res = await fetch(`${API_URL}/students`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(student)
-  })
+    body: JSON.stringify(student),
+  });
   return res.json();
 }
 
+async function deleteStudent(id) {
+  const res = await fetch(`${API_URL}/students/${id}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error("Failed to delete student!");
+}
+
+async function updateStudent({ id, name, address }) {
+  const res = await fetch(`${API_URL}/students/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({id, name, address}),
+  })
+  if (!res.ok) throw new Error("Failed to update student!");
+}
 
 const App = () => {
   let queryClient = useQueryClient();
@@ -30,18 +45,45 @@ const App = () => {
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: updateStudent,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["students"]});
+      clearData();
+    }
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteStudent,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["students"] });
+    },
+  });
+
   const handleSubmit = (e) => {
     e.preventDefault();
-    createMutation.mutate({ name, address });
+    if(editingId) {
+      updateMutation.mutate({ id: editingId, name, address })
+    } else {
+      createMutation.mutate({ name, address });
+    }
   };
+
+  const handleUpdate = (student) => {
+    setEditingId(student.id);
+    setName(student.name);
+    setAddress(student.address);
+  }
 
   const clearData = () => {
     setName("");
     setAddress("");
-  }
+    setEditingId(null);
+  };
 
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  const [editingId, setEditingId] = useState(null);
 
   const studentsQuery = {
     queryKey: ["students"],
@@ -49,20 +91,14 @@ const App = () => {
     staleTime: 30_000,
   };
 
-  const {
-    data: students,
-    isLoading,
-    error,
-  } = useQuery(
-    studentsQuery
-  )
+  const { data: students, isLoading, error } = useQuery(studentsQuery);
   return (
     <>
       <form action="add-student" onSubmit={handleSubmit}>
         <label htmlFor="studentName">Student Name</label>
         <input
           type="text"
-          placeholder='Studen tName'
+          placeholder="Studen tName"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
@@ -70,13 +106,15 @@ const App = () => {
         <label htmlFor="studentAddress">Student Address</label>
         <input
           type="text"
-          placeholder='Student Address'
+          placeholder="Student Address"
           value={address}
           onChange={(e) => setAddress(e.target.value)}
           required
         />
 
-        <button type="submit" disabled={createMutation.isPending}>{createMutation.isPending ? "Creating..." : "Create Student"}</button>
+        <button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
+          {editingId ? "Update Student" : "Create Student"}
+        </button>
         <button onClick={clearData}>Clear</button>
       </form>
 
@@ -94,24 +132,29 @@ const App = () => {
             </tr>
           </thead>
           <tbody>
-            {students && students.map((student, index) => (
-              <tr key={student.id}>
-                <td>{index + 1}</td>
-                <td>{student.id}</td>
-                <td>{student.name}</td>
-                <td>{student.address}</td>
-                <td>
-                  <button>Edit</button>
-                  <button>Delete</button>
-                </td>
-              </tr>
-            ))}
+            {students &&
+              students.map((student, index) => (
+                <tr key={student.id}>
+                  <td>{index + 1}</td>
+                  <td>{student.id}</td>
+                  <td>{student.name}</td>
+                  <td>{student.address}</td>
+                  <td>
+                    <button onClick={() => handleUpdate(student)}>Edit</button>
+                    <button onClick={() => deleteMutation.mutate(student.id)}>
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
-        <button onClick={() => queryClient.fetchQuery(studentsQuery)}>Refetch Data</button>
+        <button onClick={() => queryClient.fetchQuery(studentsQuery)}>
+          Refetch Data
+        </button>
       </div>
     </>
-  )
-}
+  );
+};
 
-export default App
+export default App;
